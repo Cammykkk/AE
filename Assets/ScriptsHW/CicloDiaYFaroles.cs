@@ -1,95 +1,80 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 public class CicloDiaYFaroles : MonoBehaviour
 {
-    [Header("Luz Direccional (Sol / Luna)")]
+    [Header("Sol (Directional Light) y Skyboxes")]
     public Light luzDireccional;
-
-    [Header("Configuración Día")]
     public Material skyboxDia;
-    public Vector3 rotacionDia = new Vector3(50f, -30f, 0f);
-    public Color colorDia = new Color(1f, 0.95f, 0.82f);
-    public float intensidadDia = 1.2f;
-    public Color ambienteDia = new Color(0.38f, 0.44f, 0.54f);
-
-    [Header("Configuración Noche / Crepúsculo")]
     public Material skyboxNoche;
+
+    [Header("Ajustes Día")]
+    public Vector3 rotacionDia = new Vector3(50f, -30f, 0f);
+    public Color colorDia = new Color(1f, 0.95f, 0.85f, 1f);
+    public float intensidadDia = 1.2f;
+    public Color ambienteDia = new Color(0.55f, 0.6f, 0.7f, 1f);
+
+    [Header("Ajustes Noche")]
     public Vector3 rotacionNoche = new Vector3(14f, -30f, 0f);
-    public Color colorNoche = new Color(0.45f, 0.55f, 0.85f);
+    public Color colorNoche = new Color(0.25f, 0.35f, 0.65f, 1f);
     public float intensidadNoche = 0.35f;
-    public Color ambienteNoche = new Color(0.08f, 0.09f, 0.14f);
+    public Color ambienteNoche = new Color(0.08f, 0.09f, 0.16f, 1f);
 
     [Header("Antorchitas y 2 Faroles de Zona 1")]
     public Light[] lucesFarolesYAntorchas;
     public ParticleSystem[] fuegoAntorchas;
-    public float intensidadFarolesNoche = 2.4f;
-    public float velocidadParpadeoAntorchas = 5f;
+    public float intensidadFaroles = 2.5f;
+    public float intensidadSpot = 30f;
+    public float velocidadParpadeo = 2f;
 
-    private bool esDeDia = true;
-    private float[] semillasRuido;
+    private bool esDeNoche = false;
 
     void Start()
     {
-        if (lucesFarolesYAntorchas != null)
-        {
-            semillasRuido = new float[lucesFarolesYAntorchas.Length];
-            for (int i = 0; i < semillasRuido.Length; i++)
-                semillasRuido[i] = Random.Range(0f, 100f);
-        }
-        AplicarCiclo();
+        AplicarEstadoCiclo();
     }
 
     void Update()
     {
-        if (Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame)
+        if (Input.GetKeyDown(KeyCode.T))
         {
-            esDeDia = !esDeDia;
-            AplicarCiclo();
+            esDeNoche = !esDeNoche;
+            AplicarEstadoCiclo();
         }
 
-        // Parpadeo sutil en los faroles y antorchas cuando es de noche
-        if (!esDeDia && lucesFarolesYAntorchas != null)
+        if (esDeNoche && lucesFarolesYAntorchas != null)
         {
-            for (int i = 0; i < lucesFarolesYAntorchas.Length; i++)
+            float ruido = Mathf.PerlinNoise(Time.time * velocidadParpadeo, 0f);
+            foreach (Light luz in lucesFarolesYAntorchas)
             {
-                if (lucesFarolesYAntorchas[i] != null && lucesFarolesYAntorchas[i].enabled)
-                {
-                    float ruido = Mathf.PerlinNoise(semillasRuido[i], Time.time * velocidadParpadeoAntorchas);
-                    lucesFarolesYAntorchas[i].intensity = Mathf.Lerp(intensidadFarolesNoche * 0.75f, intensidadFarolesNoche * 1.15f, ruido);
-                }
+                if (luz == null || !luz.enabled) continue;
+                float baseInt = (luz.type == LightType.Spot) ? intensidadSpot : intensidadFaroles;
+                luz.intensity = baseInt * Mathf.Lerp(0.85f, 1.15f, ruido);
             }
         }
     }
 
-    void AplicarCiclo()
+    void AplicarEstadoCiclo()
     {
-        // Cambiar Skybox según la hora del día
-        Material skyboxActivo = esDeDia ? skyboxDia : skyboxNoche;
-        if (skyboxActivo != null)
-        {
-            RenderSettings.skybox = skyboxActivo;
-            DynamicGI.UpdateEnvironment(); // Actualiza la luz ambiental y reflejos del cielo
-        }
-
-        // Rotación, color e intensidad de la Directional Light
         if (luzDireccional != null)
         {
-            luzDireccional.transform.rotation = Quaternion.Euler(esDeDia ? rotacionDia : rotacionNoche);
-            luzDireccional.color = esDeDia ? colorDia : colorNoche;
-            luzDireccional.intensity = esDeDia ? intensidadDia : intensidadNoche;
+            luzDireccional.transform.rotation = Quaternion.Euler(esDeNoche ? rotacionNoche : rotacionDia);
+            luzDireccional.color = esDeNoche ? colorNoche : colorDia;
+            luzDireccional.intensity = esDeNoche ? intensidadNoche : intensidadDia;
         }
 
-        RenderSettings.ambientLight = esDeDia ? ambienteDia : ambienteNoche;
-
-        // Encender faroles y antorchas de noche, apagarlos de día
-        bool encenderFaroles = !esDeDia;
+        RenderSettings.skybox = esDeNoche ? skyboxNoche : skyboxDia;
+        RenderSettings.ambientLight = esDeNoche ? ambienteNoche : ambienteDia;
+        DynamicGI.UpdateEnvironment();
 
         if (lucesFarolesYAntorchas != null)
         {
-            foreach (Light l in lucesFarolesYAntorchas)
+            foreach (Light luz in lucesFarolesYAntorchas)
             {
-                if (l != null) l.enabled = encenderFaroles;
+                if (luz == null) continue;
+                luz.gameObject.SetActive(esDeNoche);
+                luz.enabled = esDeNoche;
+                if (esDeNoche)
+                    luz.intensity = (luz.type == LightType.Spot) ? intensidadSpot : intensidadFaroles;
             }
         }
 
@@ -98,7 +83,7 @@ public class CicloDiaYFaroles : MonoBehaviour
             foreach (ParticleSystem ps in fuegoAntorchas)
             {
                 if (ps == null) continue;
-                if (encenderFaroles) ps.Play();
+                if (esDeNoche) ps.Play();
                 else ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             }
         }
