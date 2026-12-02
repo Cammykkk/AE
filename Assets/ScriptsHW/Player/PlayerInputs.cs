@@ -25,12 +25,15 @@ public class PlayerCombateController : MonoBehaviour
     public float alcanceEspada = 2.5f;
     public float enfriamientoAtaque = 0.65f;
     public float tiempoReinicioCombo = 1.6f;
+    public float impulsoAtaque4 = 5.5f;
+    public float duracionImpulso4 = 0.35f;
 
     private CharacterController controller;
     private Vector3 velocidadVertical;
     private float tiempoEnSuelo;
     private float siguienteAtaque;
     private float tiempoUltimoAtaque;
+    private float tiempoImpulsoRestante;
     private int indiceCombo;
     private bool estaCubriendo;
     private bool estaMuerto;
@@ -86,6 +89,10 @@ public class PlayerCombateController : MonoBehaviour
             animator.SetTrigger(HashAtacar);
             EjecutarGolpeEspada();
 
+            // Si es el 4to ataque (índice 3), activa el avance físico
+            if (indiceCombo == 3)
+                tiempoImpulsoRestante = duracionImpulso4;
+
             indiceCombo = (indiceCombo + 1) % 4;
             tiempoUltimoAtaque = Time.time;
             siguienteAtaque = Time.time + enfriamientoAtaque;
@@ -137,6 +144,13 @@ public class PlayerCombateController : MonoBehaviour
                 animX = 0f;
                 animY = 1f;
             }
+        }
+
+        // Aplicar el avance físico durante el Ataque 4 para que se quede en la nueva posición
+        if (tiempoImpulsoRestante > 0f)
+        {
+            controller.Move(transform.forward * (impulsoAtaque4 * Time.deltaTime));
+            tiempoImpulsoRestante -= Time.deltaTime;
         }
 
         animator.SetFloat(HashMoveX, animX, 0.1f, Time.deltaTime);
