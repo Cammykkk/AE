@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(CharacterController))]
@@ -8,10 +9,39 @@ public class MobIA : MonoBehaviour
     public Animator animator;
     public Transform objetivoJugador;
 
+    [Header("Canales de Audio (Arrastrar 2 AudioSource distintos)")]
+    public AudioSource audioPasos;
+    public AudioSource audioCombate;
+
+    [Header("VFX de Muerte")]
+    public ParticleSystem particulasHumoMuerte;
+    [Tooltip("Segundos que el humo emite partículas tras morir el mob")]
+    public float duracionHumoMuerte = 0.8f;
+
+    [Header("Clips de Audio del Mob")]
+    public AudioClip sonidoCaminar;
+    public AudioClip sonidoRugir;
+    public AudioClip sonidoSaltar;
+    public AudioClip sonidoRecibirGolpe;
+    public AudioClip sonidoMorir;
+
+    [Header("Recorte Exacto de Duración (Segundos)")]
+    [Tooltip("Tiempo máximo que suena el rugido antes de cortarse (0 = entero)")]
+    public float duracionSonidoRugir = 0.85f;
+    [Tooltip("Tiempo máximo que suena el salto antes de cortarse (0 = entero)")]
+    public float duracionSonidoSalto = 0.65f;
+    [Tooltip("Tiempo máximo que suena el golpe recibido antes de cortarse (0 = entero)")]
+    public float duracionSonidoGolpe = 0.60f;
+    [Tooltip("Tiempo máximo que suena la muerte antes de cortarse (0 = entero)")]
+    public float duracionSonidoMuerte = 1.20f;
+    [Tooltip("Si el audio de pasos tiene silencio al inicio, adelántalo aquí (ej. 0.15)")]
+    public float adelantoInicioPasos = 0f;
+
     [Header("Combate y Rangos")]
     public float vidaMaxima = 200f;
     public float danoAtaque = 25f;
     public float rangoDeteccion = 20f;
+    public float rangoSaltoEmbestida = 8.5f;
     public float rangoAtaque = 2.1f;
     public float enfriamientoAtaque = 1.4f;
     public float retardoImpacto = 0.4f;
@@ -24,11 +54,13 @@ public class MobIA : MonoBehaviour
     public float gravedad = -25f;
 
     private CharacterController controller;
+    private Coroutine corrutinaCorteCombate;
     private Vector3 puntoOrigen;
     private Vector3 destinoPatrulla;
     private float velocidadY;
     private float vidaActual;
     private float siguienteAtaque;
+    private float siguienteSalto;
     private float temporizadorPatrulla;
     private bool enAlerta;
     private bool ocupandoAccion;
@@ -41,6 +73,7 @@ public class MobIA : MonoBehaviour
     private static readonly int HashRecibirDano = Animator.StringToHash("RecibirDano");
     private static readonly int HashTipoHit = Animator.StringToHash("TipoHit");
     private static readonly int HashRugir = Animator.StringToHash("Rugir");
+    private static readonly int HashSaltar = Animator.StringToHash("Saltar");
     private static readonly int HashMorir = Animator.StringToHash("Morir");
 
     void Start()
@@ -50,19 +83,55 @@ public class MobIA : MonoBehaviour
         destinoPatrulla = puntoOrigen;
         controller = GetComponent<CharacterController>();
 
+        AudioSource[] fuentes = GetComponents<AudioSource>();
+        if (audioPasos == null && fuentes.Length > 0) audioPasos = fuentes[0];
+        if (audioCombate == null && fuentes.Length > 1) audioCombate = fuentes[1];
+
+        if (audioPasos != null)
+        {
+            audioPasos.Stop();
+            audioPasos.playOnAwake = false;
+            audioPasos.loop = true;
+            audioPasos.spatialBlend = 1f;
+            audioPasos.clip = sonidoCaminar;
+        }
+
+        if (audioCombate != null)
+        {
+            audioCombate.Stop();
+            audioCombate.playOnAwake = false;
+            audioCombate.loop = false;
+            audioCombate.spatialBlend = 1f;
+        }
+
         if (animator == null) animator = GetComponentInChildren<Animator>();
         if (objetivoJugador == null)
         {
-            GameObject p = GameObject.FindGameObjectWithTag("Player");
-            if (p != null) objetivoJugador = p.transform;
+            if (GameSpawner.PlayerInstanciado != null)
+                objetivoJugador = GameSpawner.PlayerInstanciado;
+            else
+            {
+                GameObject p = GameObject.FindGameObjectWithTag("Player");
+                if (p != null) objetivoJugador = p.transform;
+            }
         }
     }
 
     void Update()
     {
-        if (estaMuerto || objetivoJugador == null) return;
+        if (estaMuerto)
+        {
+            CortarPasosAhora();
+            return;
+        }
 
-        // Gravedad vertical independiente
+        if (objetivoJugador == null)
+        {
+            GameObject p = GameObject.FindGameObjectWithTag("Player");
+            if (p != null) objetivoJugador = p.transform;
+            else return;
+        }
+
         if (controller.isGrounded && velocidadY < 0f)
             velocidadY = -2f;
         else
@@ -74,18 +143,21 @@ public class MobIA : MonoBehaviour
 
         float animY = 0f;
         Vector3 avanceHorizontal = Vector3.zero;
+        bool estaCaminando = false;
 
         if (distancia <= rangoDeteccion)
         {
             if (!enAlerta)
             {
                 enAlerta = true;
+                CortarPasosAhora();
                 if (animator != null) animator.SetTrigger(HashRugir);
+                TocarSonidoCombate(sonidoRugir, duracionSonidoRugir, 1f);
                 StartCoroutine(BloquearPorSegundos(0.75f));
+                siguienteSalto = Time.time + 2f;
                 return;
             }
 
-            // Girar hacia el jugador en el plano XZ
             Vector3 direccion = (posPlayerPlana - posMobPlana).normalized;
             if (direccion.sqrMagnitude > 0.001f)
             {
@@ -97,15 +169,21 @@ public class MobIA : MonoBehaviour
             {
                 animY = 0f;
             }
+            else if (distancia <= rangoSaltoEmbestida && distancia > rangoAtaque + 2.0f && Time.time >= siguienteSalto)
+            {
+                siguienteSalto = Time.time + 6.5f;
+                if (animator != null) animator.SetTrigger(HashSaltar);
+                TocarSonidoCombate(sonidoSaltar, duracionSonidoSalto, 1f);
+                StartCoroutine(ImpulsoSalto(direccion));
+            }
             else if (distancia > rangoAtaque)
             {
-                // Avanzar hacia el jugador
                 avanceHorizontal = direccion * velocidadPersecucion;
                 animY = 1f;
+                estaCaminando = true;
             }
             else
             {
-                // Atacar al estar dentro de rangoAtaque
                 animY = 0f;
                 if (Time.time >= siguienteAtaque)
                 {
@@ -135,16 +213,17 @@ public class MobIA : MonoBehaviour
                 transform.rotation = Quaternion.Slerp(transform.rotation, rot, Time.deltaTime * 8f);
                 avanceHorizontal = dirNorm * velocidadPatrulla;
                 animY = 0.5f;
+                estaCaminando = true;
             }
         }
 
-        // Aplicar movimiento y verificar desplazamiento horizontal real
+        ControlarPasos(estaCaminando, animY > 0.8f ? 1.25f : 0.9f);
+
         Vector3 antesXZ = new Vector3(transform.position.x, 0f, transform.position.z);
         Vector3 movimientoTotal = avanceHorizontal + Vector3.up * velocidadY;
         controller.Move(movimientoTotal * Time.deltaTime);
         Vector3 despuesXZ = new Vector3(transform.position.x, 0f, transform.position.z);
 
-        // Si el CharacterController bloqueó el avance horizontal (por colliders del escenario/suelo), forzar el desplazamiento XZ
         if (avanceHorizontal.sqrMagnitude > 0.01f && Vector3.Distance(antesXZ, despuesXZ) < 0.0005f)
         {
             transform.position += avanceHorizontal * Time.deltaTime;
@@ -157,9 +236,86 @@ public class MobIA : MonoBehaviour
         }
     }
 
+    void ControlarPasos(bool caminandoAhora, float pitch)
+    {
+        if (audioPasos == null || sonidoCaminar == null) return;
+
+        if (caminandoAhora)
+        {
+            if (audioPasos.clip != sonidoCaminar)
+                audioPasos.clip = sonidoCaminar;
+
+            audioPasos.pitch = pitch;
+
+            if (!audioPasos.isPlaying)
+            {
+                audioPasos.time = Mathf.Clamp(adelantoInicioPasos, 0f, Mathf.Max(0f, sonidoCaminar.length - 0.05f));
+                audioPasos.Play();
+            }
+        }
+        else
+        {
+            CortarPasosAhora();
+        }
+    }
+
+    void CortarPasosAhora()
+    {
+        if (audioPasos != null && audioPasos.isPlaying)
+        {
+            audioPasos.Stop();
+            audioPasos.time = 0f;
+        }
+    }
+
+    void TocarSonidoCombate(AudioClip clip, float duracionMaxima, float volumen = 1f)
+    {
+        if (clip == null || audioCombate == null) return;
+
+        if (corrutinaCorteCombate != null)
+            StopCoroutine(corrutinaCorteCombate);
+
+        audioCombate.Stop();
+        audioCombate.loop = false;
+        audioCombate.clip = clip;
+        audioCombate.volume = volumen;
+        audioCombate.time = 0f;
+        audioCombate.Play();
+
+        if (duracionMaxima > 0f)
+        {
+            corrutinaCorteCombate = StartCoroutine(DetenerCombateEn(duracionMaxima));
+        }
+    }
+
+    IEnumerator DetenerCombateEn(float segundos)
+    {
+        yield return new WaitForSeconds(segundos);
+        if (audioCombate != null && audioCombate.isPlaying)
+        {
+            audioCombate.Stop();
+            audioCombate.time = 0f;
+        }
+    }
+
+    IEnumerator ImpulsoSalto(Vector3 dir)
+    {
+        ocupandoAccion = true;
+        CortarPasosAhora();
+        float t = 0f;
+        while (t < 0.5f)
+        {
+            controller.Move((dir * (velocidadPersecucion * 1.5f) + Vector3.up * velocidadY) * Time.deltaTime);
+            t += Time.deltaTime;
+            yield return null;
+        }
+        ocupandoAccion = false;
+    }
+
     IEnumerator BloquearPorSegundos(float segundos)
     {
         ocupandoAccion = true;
+        CortarPasosAhora();
         yield return new WaitForSeconds(segundos);
         ocupandoAccion = false;
     }
@@ -167,6 +323,7 @@ public class MobIA : MonoBehaviour
     IEnumerator EjecutarAtaque()
     {
         ocupandoAccion = true;
+        CortarPasosAhora();
 
         int ataque = Random.Range(0, 6);
         if (animator != null)
@@ -184,19 +341,13 @@ public class MobIA : MonoBehaviour
 
             if (Vector3.Distance(posMobPlana, posPlayerPlana) <= rangoAtaque + 0.8f)
             {
-                // Busca el componente PlayerInputs en toda la jerarquía del jugador y llama directo a RecibirDano
                 PlayerInputs playerScript = objetivoJugador.GetComponentInParent<PlayerInputs>();
                 if (playerScript == null) playerScript = objetivoJugador.GetComponentInChildren<PlayerInputs>();
 
                 if (playerScript != null)
-                {
                     playerScript.RecibirDano(danoAtaque);
-                }
                 else
-                {
                     objetivoJugador.root.BroadcastMessage("RecibirDano", danoAtaque, SendMessageOptions.DontRequireReceiver);
-                    Debug.LogWarning("[Mob] No se encontró PlayerInputs en el jugador; se envió BroadcastMessage.");
-                }
             }
         }
 
@@ -210,6 +361,7 @@ public class MobIA : MonoBehaviour
 
         vidaActual -= cantidad;
         enAlerta = true;
+        TocarSonidoCombate(sonidoRecibirGolpe, duracionSonidoGolpe, 1f);
 
         if (vidaActual <= 0f)
         {
@@ -227,7 +379,17 @@ public class MobIA : MonoBehaviour
     void Morir()
     {
         estaMuerto = true;
+        CortarPasosAhora();
         StopAllCoroutines();
+        TocarSonidoCombate(sonidoMorir, duracionSonidoMuerte, 1f);
+
+        if (particulasHumoMuerte != null)
+        {
+            ParticleSystem humo = Instantiate(particulasHumoMuerte, transform.position + Vector3.up * 0.8f, Quaternion.identity);
+            humo.Play();
+            StartCoroutine(DetenerYLimpiarHumo(humo, duracionHumoMuerte));
+        }
+
         if (animator != null)
         {
             animator.SetFloat(HashMoveX, 0f);
@@ -235,7 +397,89 @@ public class MobIA : MonoBehaviour
             animator.SetTrigger(HashMorir);
         }
         controller.enabled = false;
-        Destroy(gameObject, tiempoDesaparicion);
+
+        StartCoroutine(DesvanecerYDestruir());
+    }
+
+    IEnumerator DetenerYLimpiarHumo(ParticleSystem humo, float tiempoEmision)
+    {
+        yield return new WaitForSeconds(tiempoEmision);
+        if (humo != null)
+        {
+            humo.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            Destroy(humo.gameObject, 1.0f);
+        }
+    }
+
+    IEnumerator DesvanecerYDestruir()
+    {
+        float duracionFade = 1.2f;
+        float esperaPrevia = Mathf.Max(0.5f, tiempoDesaparicion - duracionFade);
+        yield return new WaitForSeconds(esperaPrevia);
+
+        Renderer[] renderers = GetComponentsInChildren<Renderer>();
+        List<Material> materiales = new List<Material>();
+
+        foreach (Renderer rend in renderers)
+        {
+            foreach (Material mat in rend.materials)
+            {
+                ConfigurarMaterialTransparente(mat);
+                materiales.Add(mat);
+            }
+        }
+
+        float tiempo = 0f;
+        while (tiempo < duracionFade)
+        {
+            tiempo += Time.deltaTime;
+            float alpha = Mathf.Lerp(1f, 0f, tiempo / duracionFade);
+
+            foreach (Material mat in materiales)
+            {
+                if (mat.HasProperty("_BaseColor"))
+                {
+                    Color c = mat.GetColor("_BaseColor");
+                    c.a = alpha;
+                    mat.SetColor("_BaseColor", c);
+                }
+                else if (mat.HasProperty("_Color"))
+                {
+                    Color c = mat.GetColor("_Color");
+                    c.a = alpha;
+                    mat.SetColor("_Color", c);
+                }
+            }
+            yield return null;
+        }
+
+        Destroy(gameObject);
+    }
+
+    void ConfigurarMaterialTransparente(Material mat)
+    {
+        if (mat.HasProperty("_Surface"))
+        {
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 0f);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_ZWrite", 0);
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        }
+        else if (mat.HasProperty("_Mode"))
+        {
+            mat.SetFloat("_Mode", 2f);
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_ZWrite", 0);
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.EnableKeyword("_ALPHABLEND_ON");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        }
     }
 
     void OnDrawGizmosSelected()
