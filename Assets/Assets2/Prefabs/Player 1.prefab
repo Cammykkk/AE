@@ -1,5 +1,164 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1 &7080191755520575735
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8868831385412915341}
+  m_Layer: 0
+  m_Name: ContenedorAntorcha
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8868831385412915341
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7080191755520575735}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 294853554908635408}
+  m_Father: {fileID: 705999163233038551}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &7324782621734645895
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 294853554908635408}
+  - component: {fileID: 3077495614677126829}
+  - component: {fileID: 5395367966427083955}
+  m_Layer: 0
+  m_Name: Spot Light
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &294853554908635408
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7324782621734645895}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0.4777144, y: 0.5213339, z: 0.4777144, w: 0.5213339}
+  m_LocalPosition: {x: 0, y: 0.015, z: -0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 8868831385412915341}
+  m_LocalEulerAnglesHint: {x: -85, y: 90, z: 0}
+--- !u!108 &3077495614677126829
+Light:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7324782621734645895}
+  m_Enabled: 1
+  serializedVersion: 12
+  m_Type: 0
+  m_Color: {r: 1, g: 0.6313726, b: 0.25882354, a: 1}
+  m_Intensity: 30
+  m_Range: 8
+  m_SpotAngle: 49.383896
+  m_InnerSpotAngle: 21.273565
+  m_CookieSize2D: {x: 0.5, y: 0.5}
+  m_Shadows:
+    m_Type: 2
+    m_Resolution: -1
+    m_CustomResolution: -1
+    m_Strength: 1
+    m_Bias: 0.05
+    m_NormalBias: 0.4
+    m_NearPlane: 0.2
+    m_CullingMatrixOverride:
+      e00: 1
+      e01: 0
+      e02: 0
+      e03: 0
+      e10: 0
+      e11: 1
+      e12: 0
+      e13: 0
+      e20: 0
+      e21: 0
+      e22: 1
+      e23: 0
+      e30: 0
+      e31: 0
+      e32: 0
+      e33: 1
+    m_UseCullingMatrixOverride: 0
+  m_Cookie: {fileID: 0}
+  m_DrawHalo: 0
+  m_Flare: {fileID: 0}
+  m_RenderMode: 0
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingLayerMask: 1
+  m_Lightmapping: 4
+  m_LightShadowCasterMode: 0
+  m_AreaSize: {x: 1, y: 1}
+  m_BounceIntensity: 1
+  m_ColorTemperature: 6570
+  m_UseColorTemperature: 0
+  m_BoundingSphereOverride: {x: 0, y: 0, z: 0, w: 0}
+  m_UseBoundingSphereOverride: 0
+  m_UseViewFrustumForShadowCasterCull: 1
+  m_ForceVisible: 0
+  m_ShadowRadius: 0
+  m_ShadowAngle: 0
+  m_LightUnit: 1
+  m_LuxAtDistance: 1
+  m_EnableSpotReflector: 1
+--- !u!114 &5395367966427083955
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7324782621734645895}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1001 &6048425181806388500
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -82,7 +241,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
-    m_AddedGameObjects: []
+    m_AddedGameObjects:
+    - targetCorrespondingSourceObject: {fileID: 6502182839619065283, guid: faf2db3bc1aa32147ad8d4349aa349e2, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8868831385412915341}
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: faf2db3bc1aa32147ad8d4349aa349e2, type: 3}
       insertIndex: -1
@@ -94,6 +256,11 @@ PrefabInstance:
 --- !u!95 &187681145219471493 stripped
 Animator:
   m_CorrespondingSourceObject: {fileID: 5866666021909216657, guid: faf2db3bc1aa32147ad8d4349aa349e2, type: 3}
+  m_PrefabInstance: {fileID: 6048425181806388500}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &705999163233038551 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6502182839619065283, guid: faf2db3bc1aa32147ad8d4349aa349e2, type: 3}
   m_PrefabInstance: {fileID: 6048425181806388500}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &6859329101695932485 stripped
@@ -140,8 +307,23 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerInputs
   animator: {fileID: 187681145219471493}
   camaraTransform: {fileID: 0}
+  audioPasos: {fileID: 0}
+  audioCombate: {fileID: 0}
+  sonidoCaminar: {fileID: 0}
+  sonidoSaltar: {fileID: 0}
+  sonidoEspadaAire: {fileID: 0}
+  sonidoEspadaChoque: {fileID: 0}
+  sonidoEscudoCubrir: {fileID: 0}
+  sonidoRecibirDano: {fileID: 0}
+  sonidoDanoArmadura: {fileID: 0}
+  duracionSonidoEspada: 0.85
+  duracionSonidoEscudo: 0.8
+  duracionSonidoDano: 0.9
+  adelantoInicioPasos: 0
+  adelantoInicioEspada: 0
   velocidadCaminar: 7
   velocidadBloqueo: 1.8
+  alturaSalto: 1.4
   gravedad: -20
   suavizadoGiro: 12
   danoEspada: 30
@@ -153,10 +335,14 @@ MonoBehaviour:
     m_Bits: 64
   vidaMaxima: 100
   vidaActual: 100
+  armaduraMaxima: 50
+  armaduraActual: 50
   reduccionConEscudo: 0.85
   paramMoveX: MoveX
   paramMoveY: MoveY
   paramVelocidad: Velocidad
+  triggerSaltar: Saltar
+  boolEnSuelo: EnSuelo
   triggerAtacar: Atacar
   intCombo: Combo
   boolBloqueando: Cubriendo

@@ -8,6 +8,24 @@ public class PlayerInputs : MonoBehaviour
     public Animator animator;
     public Transform camaraTransform;
 
+    [Header("Antorcha en Mano (Linterna en Tiempo Real)")]
+    public KeyCode teclaAntorcha = KeyCode.F;
+    [Tooltip("Objeto 3D ContenedorAntorcha emparentado al hueso de la mano")]
+    public GameObject objetoAntorchaMano;
+    [Tooltip("Spot Light hija de la antorcha (Mode: Realtime)")]
+    public Light spotLightAntorcha;
+    [Tooltip("Sistema de partículas de fuego en la punta de la antorcha")]
+    public ParticleSystem fuegoAntorcha;
+    [Tooltip("Sistema de partículas de humo en la punta de la antorcha")]
+    public ParticleSystem humoAntorcha;
+    [Tooltip("Segundos desde presionar F hasta que aparece el modelo de la antorcha en la mano")]
+    public float retardoAparicionModelo = 0.25f;
+    [Tooltip("Segundos totales desde presionar F hasta que se enciende la llama, el humo y la SpotLight")]
+    public float retardoPrenderLlama = 1.15f;
+    [Tooltip("Segundos que tarda Unarmed Unequip Torch antes de ocultar el modelo de la mano")]
+    public float retardoGuardarModelo = 0.55f;
+    public bool iniciarConAntorcha = false;
+
     [Header("Canales de Audio (Arrastrar 2 AudioSource distintos)")]
     public AudioSource audioPasos;
     public AudioSource audioCombate;
@@ -20,17 +38,17 @@ public class PlayerInputs : MonoBehaviour
     public AudioClip sonidoEscudoCubrir;
     public AudioClip sonidoRecibirDano;
     public AudioClip sonidoDanoArmadura;
+    public AudioClip sonidoSacarAntorcha;
+    public AudioClip sonidoPrenderAntorcha;
+    [Tooltip("Clip de fuego crepitando que suena después de prender la antorcha")]
+    public AudioClip sonidoFuegoAntorcha;
+    public AudioClip sonidoGuardarAntorcha;
 
     [Header("Recorte Exacto de Duración (Segundos)")]
-    [Tooltip("Tiempo máximo que suena cada golpe de espada antes de cortarse (0 = entero)")]
     public float duracionSonidoEspada = 0.85f;
-    [Tooltip("Tiempo máximo que suena el escudo al cubrirse (0 = entero)")]
     public float duracionSonidoEscudo = 0.80f;
-    [Tooltip("Tiempo máximo que suena el impacto al recibir daño (0 = entero)")]
     public float duracionSonidoDano = 0.90f;
-    [Tooltip("Si el audio de pasos tiene silencio al inicio, adelántalo aquí (ej. 0.15)")]
     public float adelantoInicioPasos = 0f;
-    [Tooltip("Si el audio de espada tiene silencio al inicio, adelántalo aquí (ej. 0.1)")]
     public float adelantoInicioEspada = 0f;
 
     [Header("Movimiento y Salto")]
@@ -66,9 +84,13 @@ public class PlayerInputs : MonoBehaviour
     public string boolBloqueando = "Bloqueando";
     public string triggerImpacto = "Impacto";
     public string triggerMuerte = "Morir";
+    public string boolTieneAntorcha = "TieneAntorcha";
+    public string triggerEquiparAntorcha = "EquiparAntorcha";
+    public string triggerDesequiparAntorcha = "DesequiparAntorcha";
 
     private CharacterController controller;
     private Coroutine corrutinaCorteCombate;
+    private Coroutine corrutinaAntorcha;
     private Vector3 velocidadVertical;
     private float siguienteAtaque;
     private int pasoCombo;
@@ -77,6 +99,8 @@ public class PlayerInputs : MonoBehaviour
     private bool estabaBloqueando;
     private bool estaAtacando;
     private bool estaMuerto;
+    private bool antorchaEquipada;
+    private bool cambiandoAntorcha;
 
     void Start()
     {
@@ -105,6 +129,13 @@ public class PlayerInputs : MonoBehaviour
             audioCombate.playOnAwake = false;
             audioCombate.loop = false;
         }
+
+        antorchaEquipada = iniciarConAntorcha;
+        if (objetoAntorchaMano != null) objetoAntorchaMano.SetActive(antorchaEquipada);
+        EncenderLuzYFuego(antorchaEquipada);
+        SetBoolSeguro(boolTieneAntorcha, antorchaEquipada);
+
+        if (antorchaEquipada) IniciarLoopFuegoAntorcha();
     }
 
     void Update()
@@ -115,9 +146,121 @@ public class PlayerInputs : MonoBehaviour
             return;
         }
 
+        ManejarAntorcha();
         ManejarBloqueo();
         ManejarAtaque();
         ManejarMovimientoYSalto();
+    }
+
+    void ManejarAntorcha()
+    {
+        if (Input.GetKeyDown(teclaAntorcha) && !estaAtacando && !cambiandoAntorcha)
+        {
+            if (corrutinaAntorcha != null) StopCoroutine(corrutinaAntorcha);
+
+            if (!antorchaEquipada)
+                corrutinaAntorcha = StartCoroutine(SecuenciaEquiparYPrenderAntorcha());
+            else
+                corrutinaAntorcha = StartCoroutine(SecuenciaGuardarAntorcha());
+        }
+    }
+
+    IEnumerator SecuenciaEquiparYPrenderAntorcha()
+    {
+        cambiandoAntorcha = true;
+        antorchaEquipada = true;
+
+        SetBoolSeguro(boolTieneAntorcha, true);
+        SetTriggerSeguro(triggerEquiparAntorcha);
+
+        if (sonidoSacarAntorcha != null)
+            TocarSonidoCombate(sonidoSacarAntorcha, 0.7f, 0f, 0.85f);
+
+        yield return new WaitForSeconds(retardoAparicionModelo);
+        if (objetoAntorchaMano != null) objetoAntorchaMano.SetActive(true);
+        EncenderLuzYFuego(false);
+
+        float esperaRestante = Mathf.Max(0.05f, retardoPrenderLlama - retardoAparicionModelo);
+        yield return new WaitForSeconds(esperaRestante);
+
+        EncenderLuzYFuego(true);
+
+        if (sonidoPrenderAntorcha != null)
+        {
+            float duracionPrender = Mathf.Min(sonidoPrenderAntorcha.length, 0.9f);
+            TocarSonidoCombate(sonidoPrenderAntorcha, duracionPrender, 0f, 1f);
+            yield return new WaitForSeconds(duracionPrender);
+        }
+
+        if (antorchaEquipada)
+        {
+            IniciarLoopFuegoAntorcha();
+        }
+
+        cambiandoAntorcha = false;
+    }
+
+    IEnumerator SecuenciaGuardarAntorcha()
+    {
+        cambiandoAntorcha = true;
+        antorchaEquipada = false;
+
+        EncenderLuzYFuego(false);
+        DetenerLoopFuegoAntorcha();
+
+        SetBoolSeguro(boolTieneAntorcha, false);
+        SetTriggerSeguro(triggerDesequiparAntorcha);
+
+        if (sonidoGuardarAntorcha != null)
+            TocarSonidoCombate(sonidoGuardarAntorcha, 0.7f, 0f, 0.85f);
+
+        yield return new WaitForSeconds(retardoGuardarModelo);
+        if (objetoAntorchaMano != null) objetoAntorchaMano.SetActive(false);
+
+        cambiandoAntorcha = false;
+    }
+
+    void IniciarLoopFuegoAntorcha()
+    {
+        if (audioCombate == null || sonidoFuegoAntorcha == null) return;
+
+        if (corrutinaCorteCombate != null)
+            StopCoroutine(corrutinaCorteCombate);
+
+        audioCombate.Stop();
+        audioCombate.clip = sonidoFuegoAntorcha;
+        audioCombate.loop = true;
+        audioCombate.volume = 0.5f;
+        audioCombate.time = 0f;
+        audioCombate.Play();
+    }
+
+    void DetenerLoopFuegoAntorcha()
+    {
+        if (audioCombate != null && audioCombate.clip == sonidoFuegoAntorcha)
+        {
+            audioCombate.Stop();
+            audioCombate.loop = false;
+            audioCombate.time = 0f;
+        }
+    }
+
+    void EncenderLuzYFuego(bool encendida)
+    {
+        if (spotLightAntorcha != null)
+            spotLightAntorcha.enabled = encendida;
+
+        if (fuegoAntorcha != null)
+        {
+            if (encendida) fuegoAntorcha.Play();
+            else fuegoAntorcha.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+
+        if (humoAntorcha != null)
+        {
+            if (encendida) humoAntorcha.Play();
+            else humoAntorcha.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        }
     }
 
     void ManejarMovimientoYSalto()
@@ -129,7 +272,6 @@ public class PlayerInputs : MonoBehaviour
             velocidadVertical.y = -3f;
         }
 
-        // Salto con Barra Espaciadora (Input "Jump")
         if (Input.GetButtonDown("Jump") && tocandoSuelo && !estaAtacando && !estaBloqueando)
         {
             velocidadVertical.y = Mathf.Sqrt(alturaSalto * -2f * gravedad);
@@ -141,7 +283,6 @@ public class PlayerInputs : MonoBehaviour
             }
         }
 
-        // Aplicar gravedad en cada frame
         velocidadVertical.y += gravedad * Time.deltaTime;
 
         float h = Input.GetAxisRaw("Horizontal");
@@ -245,11 +386,17 @@ public class PlayerInputs : MonoBehaviour
             audioCombate.Stop();
             audioCombate.time = 0f;
         }
+
+        // Si la antorcha sigue encendida tras un salto o golpe, reanuda el sonido del fuego
+        if (antorchaEquipada && !estaMuerto)
+        {
+            IniciarLoopFuegoAntorcha();
+        }
     }
 
     void ManejarBloqueo()
     {
-        estaBloqueando = Input.GetMouseButton(1) && !estaAtacando;
+        estaBloqueando = Input.GetMouseButton(1) && !estaAtacando && !antorchaEquipada && !cambiandoAntorcha;
 
         if (estaBloqueando && !estabaBloqueando)
         {
@@ -264,7 +411,7 @@ public class PlayerInputs : MonoBehaviour
     {
         if (Time.time - tiempoUltimoCombo > 1.5f) pasoCombo = 0;
 
-        if (Input.GetMouseButtonDown(0) && Time.time >= siguienteAtaque && !estaBloqueando)
+        if (Input.GetMouseButtonDown(0) && Time.time >= siguienteAtaque && !estaBloqueando && !cambiandoAntorcha)
         {
             siguienteAtaque = Time.time + enfriamientoAtaque;
             tiempoUltimoCombo = Time.time;
@@ -358,6 +505,9 @@ public class PlayerInputs : MonoBehaviour
     {
         estaMuerto = true;
         CortarPasosAhora();
+        EncenderLuzYFuego(false);
+        DetenerLoopFuegoAntorcha();
+        if (objetoAntorchaMano != null) objetoAntorchaMano.SetActive(false);
         StopAllCoroutines();
         SetTriggerSeguro(triggerMuerte);
     }

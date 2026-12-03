@@ -22,9 +22,6 @@ public class CicloDiaYFaroles : MonoBehaviour
     [Header("Antorchitas y 2 Faroles de Zona 1")]
     public Light[] lucesFarolesYAntorchas;
     public ParticleSystem[] fuegoAntorchas;
-    public float intensidadFaroles = 2.5f;
-    public float intensidadSpot = 30f;
-    public float velocidadParpadeo = 2f;
 
     private bool esDeNoche = false;
 
@@ -39,17 +36,6 @@ public class CicloDiaYFaroles : MonoBehaviour
         {
             esDeNoche = !esDeNoche;
             AplicarEstadoCiclo();
-        }
-
-        if (esDeNoche && lucesFarolesYAntorchas != null)
-        {
-            float ruido = Mathf.PerlinNoise(Time.time * velocidadParpadeo, 0f);
-            foreach (Light luz in lucesFarolesYAntorchas)
-            {
-                if (luz == null || !luz.enabled) continue;
-                float baseInt = (luz.type == LightType.Spot) ? intensidadSpot : intensidadFaroles;
-                luz.intensity = baseInt * Mathf.Lerp(0.85f, 1.15f, ruido);
-            }
         }
     }
 
@@ -73,8 +59,6 @@ public class CicloDiaYFaroles : MonoBehaviour
                 if (luz == null) continue;
                 luz.gameObject.SetActive(esDeNoche);
                 luz.enabled = esDeNoche;
-                if (esDeNoche)
-                    luz.intensity = (luz.type == LightType.Spot) ? intensidadSpot : intensidadFaroles;
             }
         }
 
