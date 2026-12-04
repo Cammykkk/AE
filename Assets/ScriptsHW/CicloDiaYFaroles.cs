@@ -16,7 +16,7 @@ public class CicloDiaYFaroles : MonoBehaviour
     public float duracionTransicionTeclaT = 3.5f;
 
     [Header("Ajustes Día")]
-    public Vector3 rotacionDia = new Vector3(50f, -30f, 0f);
+    public Vector3 rotacionDia = new Vector3(50f, -35f, 0f);
     public Color colorDia = new Color(1f, 0.95f, 0.85f, 1f);
     public float intensidadDia = 1.2f;
     public Color ambienteDia = new Color(0.55f, 0.6f, 0.7f, 1f);
@@ -26,10 +26,17 @@ public class CicloDiaYFaroles : MonoBehaviour
     public Color ambienteCrepusculo = new Color(0.42f, 0.28f, 0.26f, 1f);
 
     [Header("Ajustes Noche")]
-    public Vector3 rotacionNoche = new Vector3(14f, -30f, 0f);
+    public Vector3 rotacionNoche = new Vector3(28f, -35f, 0f);
     public Color colorNoche = new Color(0.25f, 0.35f, 0.65f, 1f);
     public float intensidadNoche = 0.35f;
     public Color ambienteNoche = new Color(0.08f, 0.09f, 0.16f, 1f);
+
+    [Header("Sombras Anti-Rayado (Muros)")]
+    [Tooltip("Altura mínima del sol en grados para proyectar sombras sin rayar paredes")]
+    [Range(15f, 40f)]
+    public float anguloMinimoSombras = 24f;
+    [Range(0f, 1f)]
+    public float fuerzaSombrasDia = 0.8f;
 
     [Header("Antorchitas y 2 Faroles de Zona 1")]
     public Light[] lucesFarolesYAntorchas;
@@ -121,17 +128,35 @@ public class CicloDiaYFaroles : MonoBehaviour
         // factorCrepusculo: máximo al amanecer y atardecer
         float factorCrepusculo = Mathf.Pow(Mathf.Abs(Mathf.Cos(anguloRadianes)), 2.5f);
 
-        // 1. Sol giratorio
+        // 1. Sol giratorio con protección anti-rayado en muros
         if (luzDireccional != null)
         {
             float anguloX = faseCiclo * 360f;
             float anguloY = Mathf.Lerp(rotacionNoche.y, rotacionDia.y, factorDia);
             float anguloZ = Mathf.Lerp(rotacionNoche.z, rotacionDia.z, factorDia);
-            luzDireccional.transform.rotation = Quaternion.Euler(anguloX, anguloY, anguloZ);
+
+            // Evitar que el sol apunte desde debajo del suelo (180°-360°) o rasante contra paredes (< anguloMinimoSombras)
+            float anguloXSeguro = anguloX;
+            if (anguloXSeguro > 180f)
+            {
+                // De noche mantenemos una inclinación suave desde arriba (luz de luna) en vez de iluminar desde abajo del piso
+                anguloXSeguro = Mathf.Lerp(180f - anguloMinimoSombras, anguloMinimoSombras, (anguloXSeguro - 180f) / 180f);
+            }
+            anguloXSeguro = Mathf.Clamp(anguloXSeguro, anguloMinimoSombras, 180f - anguloMinimoSombras);
+
+            luzDireccional.transform.rotation = Quaternion.Euler(anguloXSeguro, anguloY, anguloZ);
 
             Color colorBase = Color.Lerp(colorNoche, colorDia, factorDia);
             luzDireccional.color = Color.Lerp(colorBase, colorCrepusculo, factorCrepusculo * 0.85f);
             luzDireccional.intensity = Mathf.Lerp(intensidadNoche, intensidadDia, factorDia);
+
+            // Sombras activas solo cuando el sol está lo bastante alto (evita shadow acne al presionar T)
+            bool alturaSegura = anguloX >= anguloMinimoSombras && anguloX <= (180f - anguloMinimoSombras) && factorNoche < 0.65f;
+            luzDireccional.shadows = alturaSegura ? LightShadows.Soft : LightShadows.None;
+            if (alturaSegura)
+            {
+                luzDireccional.shadowStrength = Mathf.Lerp(0f, fuerzaSombrasDia, factorDia);
+            }
         }
 
         // 2. Luz ambiental
