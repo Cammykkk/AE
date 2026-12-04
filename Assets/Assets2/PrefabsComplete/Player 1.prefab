@@ -409,14 +409,16 @@ MonoBehaviour:
   fuegoAntorcha: {fileID: 2882668993991201189}
   humoAntorcha: {fileID: 8123884908609731674}
   retardoAparicionModelo: 0.25
-  retardoPrenderLlama: 1.15
+  retardoPrenderLlama: 0.55
+  duracionTotalEquiparAntorcha: 5.5
   retardoGuardarModelo: 0.55
+  duracionTotalGuardarAntorcha: 2
   iniciarConAntorcha: 0
   audioPasos: {fileID: 8839462723017961060}
   audioCombate: {fileID: 6616075525334360160}
   sonidoCaminar: {fileID: 8300000, guid: 23e0716222185a844b61356d5656b089, type: 3}
   sonidoSaltar: {fileID: 8300000, guid: fa189c5a993fdd647b903c87af08814b, type: 3}
-  sonidoEspadaAire: {fileID: 8300000, guid: 4dce83cdb03f41e4f8e4c1c6ec185d80, type: 3}
+  sonidoEspadaAire: {fileID: 8300000, guid: 65c52d69122168946a5cd1370e001a93, type: 3}
   sonidoEspadaChoque: {fileID: 8300000, guid: f126a6e388ce4f346b498efc70cf61d5, type: 3}
   sonidoEscudoCubrir: {fileID: 8300000, guid: 0c6e12426d64d6548bb70eaa87a26282, type: 3}
   sonidoRecibirDano: {fileID: 8300000, guid: 381dd035b9990aa4f91f74c811c5b1e3, type: 3}
@@ -431,7 +433,6 @@ MonoBehaviour:
   adelantoInicioPasos: 0.25
   adelantoInicioEspada: 0.05
   velocidadCaminar: 5
-  velocidadBloqueo: 4
   alturaSalto: 1.8
   gravedad: -20
   suavizadoGiro: 12
@@ -446,7 +447,7 @@ MonoBehaviour:
   vidaActual: 100
   armaduraMaxima: 100
   armaduraActual: 50
-  reduccionConEscudo: 0.85
+  reduccionConEscudo: 0.895
   paramMoveX: MoveX
   paramMoveY: MoveY
   paramVelocidad: Velocidad

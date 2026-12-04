@@ -10,20 +10,15 @@ public class PlayerInputs : MonoBehaviour
 
     [Header("Antorcha en Mano (Linterna en Tiempo Real)")]
     public KeyCode teclaAntorcha = KeyCode.F;
-    [Tooltip("Objeto 3D ContenedorAntorcha emparentado al hueso de la mano")]
     public GameObject objetoAntorchaMano;
-    [Tooltip("Spot Light hija de la antorcha (Mode: Realtime)")]
     public Light spotLightAntorcha;
-    [Tooltip("Sistema de partículas de fuego en la punta de la antorcha")]
     public ParticleSystem fuegoAntorcha;
-    [Tooltip("Sistema de partículas de humo en la punta de la antorcha")]
     public ParticleSystem humoAntorcha;
-    [Tooltip("Segundos desde presionar F hasta que aparece el modelo de la antorcha en la mano")]
     public float retardoAparicionModelo = 0.25f;
-    [Tooltip("Segundos totales desde presionar F hasta que se enciende la llama, el humo y la SpotLight")]
     public float retardoPrenderLlama = 1.15f;
-    [Tooltip("Segundos que tarda Unarmed Unequip Torch antes de ocultar el modelo de la mano")]
+    public float duracionTotalEquiparAntorcha = 1.85f;
     public float retardoGuardarModelo = 0.55f;
+    public float duracionTotalGuardarAntorcha = 1.15f;
     public bool iniciarConAntorcha = false;
 
     [Header("Canales de Audio (Arrastrar 2 AudioSource distintos)")]
@@ -40,7 +35,6 @@ public class PlayerInputs : MonoBehaviour
     public AudioClip sonidoDanoArmadura;
     public AudioClip sonidoSacarAntorcha;
     public AudioClip sonidoPrenderAntorcha;
-    [Tooltip("Clip de fuego crepitando que suena después de prender la antorcha")]
     public AudioClip sonidoFuegoAntorcha;
     public AudioClip sonidoGuardarAntorcha;
 
@@ -53,7 +47,6 @@ public class PlayerInputs : MonoBehaviour
 
     [Header("Movimiento y Salto")]
     public float velocidadCaminar = 3.5f;
-    public float velocidadBloqueo = 1.8f;
     public float alturaSalto = 1.4f;
     public float gravedad = -20f;
     public float suavizadoGiro = 12f;
@@ -84,6 +77,9 @@ public class PlayerInputs : MonoBehaviour
     public string boolBloqueando = "Bloqueando";
     public string triggerImpacto = "Impacto";
     public string triggerMuerte = "Morir";
+    public string boolMuerto = "Muerto";
+    [Tooltip("Nombre exacto del estado de morir en tu Animator (ej. Morir, Die o Death)")]
+    public string nombreEstadoMuerte = "Morir";
     public string boolTieneAntorcha = "TieneAntorcha";
     public string triggerEquiparAntorcha = "EquiparAntorcha";
     public string triggerDesequiparAntorcha = "DesequiparAntorcha";
@@ -140,6 +136,14 @@ public class PlayerInputs : MonoBehaviour
 
     void Update()
     {
+        // Verificación continua: si la vida llega a 0 por cualquier motivo, muere de inmediato
+        if (vidaActual <= 0f && !estaMuerto)
+        {
+            vidaActual = 0f;
+            MorirJugador();
+            return;
+        }
+
         if (estaMuerto)
         {
             CortarPasosAhora();
@@ -154,7 +158,7 @@ public class PlayerInputs : MonoBehaviour
 
     void ManejarAntorcha()
     {
-        if (Input.GetKeyDown(teclaAntorcha) && !estaAtacando && !cambiandoAntorcha)
+        if (Input.GetKeyDown(teclaAntorcha) && !estaAtacando && !cambiandoAntorcha && !estaBloqueando && controller.isGrounded)
         {
             if (corrutinaAntorcha != null) StopCoroutine(corrutinaAntorcha);
 
@@ -169,7 +173,9 @@ public class PlayerInputs : MonoBehaviour
     {
         cambiandoAntorcha = true;
         antorchaEquipada = true;
+        float tiempoInicio = Time.time;
 
+        CortarPasosAhora();
         SetBoolSeguro(boolTieneAntorcha, true);
         SetTriggerSeguro(triggerEquiparAntorcha);
 
@@ -197,6 +203,13 @@ public class PlayerInputs : MonoBehaviour
             IniciarLoopFuegoAntorcha();
         }
 
+        float tiempoTranscurrido = Time.time - tiempoInicio;
+        float tiempoRestanteAnim = duracionTotalEquiparAntorcha - tiempoTranscurrido;
+        if (tiempoRestanteAnim > 0f)
+        {
+            yield return new WaitForSeconds(tiempoRestanteAnim);
+        }
+
         cambiandoAntorcha = false;
     }
 
@@ -204,7 +217,9 @@ public class PlayerInputs : MonoBehaviour
     {
         cambiandoAntorcha = true;
         antorchaEquipada = false;
+        float tiempoInicio = Time.time;
 
+        CortarPasosAhora();
         EncenderLuzYFuego(false);
         DetenerLoopFuegoAntorcha();
 
@@ -216,6 +231,13 @@ public class PlayerInputs : MonoBehaviour
 
         yield return new WaitForSeconds(retardoGuardarModelo);
         if (objetoAntorchaMano != null) objetoAntorchaMano.SetActive(false);
+
+        float tiempoTranscurrido = Time.time - tiempoInicio;
+        float tiempoRestanteAnim = duracionTotalGuardarAntorcha - tiempoTranscurrido;
+        if (tiempoRestanteAnim > 0f)
+        {
+            yield return new WaitForSeconds(tiempoRestanteAnim);
+        }
 
         cambiandoAntorcha = false;
     }
@@ -266,13 +288,14 @@ public class PlayerInputs : MonoBehaviour
     void ManejarMovimientoYSalto()
     {
         bool tocandoSuelo = controller.isGrounded;
+        bool movimientoBloqueado = estaAtacando || cambiandoAntorcha || estaBloqueando;
 
         if (tocandoSuelo && velocidadVertical.y < 0f)
         {
             velocidadVertical.y = -3f;
         }
 
-        if (Input.GetButtonDown("Jump") && tocandoSuelo && !estaAtacando && !estaBloqueando)
+        if (Input.GetButtonDown("Jump") && tocandoSuelo && !movimientoBloqueado)
         {
             velocidadVertical.y = Mathf.Sqrt(alturaSalto * -2f * gravedad);
             CortarPasosAhora();
@@ -296,33 +319,38 @@ public class PlayerInputs : MonoBehaviour
         right.Normalize();
 
         Vector3 direccionMovimiento = (forward * v + right * h).normalized;
-        float velocidadActual = estaBloqueando ? velocidadBloqueo : velocidadCaminar;
 
-        if (!estaAtacando)
+        if (!movimientoBloqueado)
         {
-            if (direccionMovimiento.sqrMagnitude > 0.01f || estaBloqueando)
+            if (direccionMovimiento.sqrMagnitude > 0.01f)
             {
                 Quaternion rotacionObjetivo = Quaternion.LookRotation(forward);
                 transform.rotation = Quaternion.Slerp(transform.rotation, rotacionObjetivo, Time.deltaTime * suavizadoGiro);
             }
 
-            controller.Move((direccionMovimiento * velocidadActual + velocidadVertical) * Time.deltaTime);
+            controller.Move((direccionMovimiento * velocidadCaminar + velocidadVertical) * Time.deltaTime);
 
             bool hayInputMovimiento = Mathf.Abs(h) > 0.01f || Mathf.Abs(v) > 0.01f;
             ControlarPasos(hayInputMovimiento && tocandoSuelo);
         }
         else
         {
+            if (estaBloqueando)
+            {
+                Quaternion rotacionObjetivo = Quaternion.LookRotation(forward);
+                transform.rotation = Quaternion.Slerp(transform.rotation, rotacionObjetivo, Time.deltaTime * suavizadoGiro);
+            }
+
             controller.Move(velocidadVertical * Time.deltaTime);
             CortarPasosAhora();
         }
 
         Vector3 dirLocal = transform.InverseTransformDirection(direccionMovimiento);
-        float magnitudMov = estaAtacando ? 0f : dirLocal.magnitude;
+        float magnitudMov = movimientoBloqueado ? 0f : dirLocal.magnitude;
 
         SetBoolSeguro(boolEnSuelo, tocandoSuelo);
-        SetFloatSeguro(paramMoveX, estaAtacando ? 0f : dirLocal.x);
-        SetFloatSeguro(paramMoveY, estaAtacando ? 0f : dirLocal.z);
+        SetFloatSeguro(paramMoveX, movimientoBloqueado ? 0f : dirLocal.x);
+        SetFloatSeguro(paramMoveY, movimientoBloqueado ? 0f : dirLocal.z);
         SetFloatSeguro(paramVelocidad, magnitudMov);
     }
 
@@ -335,7 +363,7 @@ public class PlayerInputs : MonoBehaviour
             if (audioPasos.clip != sonidoCaminar)
                 audioPasos.clip = sonidoCaminar;
 
-            audioPasos.pitch = estaBloqueando ? 0.8f : 1.0f;
+            audioPasos.pitch = 1.0f;
 
             if (!audioPasos.isPlaying)
             {
@@ -387,7 +415,6 @@ public class PlayerInputs : MonoBehaviour
             audioCombate.time = 0f;
         }
 
-        // Si la antorcha sigue encendida tras un salto o golpe, reanuda el sonido del fuego
         if (antorchaEquipada && !estaMuerto)
         {
             IniciarLoopFuegoAntorcha();
@@ -457,7 +484,7 @@ public class PlayerInputs : MonoBehaviour
 
     public void RecibirDano(float cantidad)
     {
-        if (estaMuerto) return;
+        if (estaMuerto || vidaActual <= 0f) return;
 
         if (animator == null) animator = GetComponentInChildren<Animator>();
 
@@ -466,20 +493,23 @@ public class PlayerInputs : MonoBehaviour
             float danoMitigado = cantidad * (1f - reduccionConEscudo);
             AplicarDanoArmaduraYVida(danoMitigado, bloqueado: true);
             TocarSonidoCombate(sonidoEscudoCubrir, duracionSonidoEscudo, 0f, 1f);
-            return;
         }
-
-        AplicarDanoArmaduraYVida(cantidad, bloqueado: false);
-
-        if (animator != null && TieneParametro(triggerImpacto, AnimatorControllerParameterType.Trigger))
+        else
         {
-            animator.SetTrigger(triggerImpacto);
+            AplicarDanoArmaduraYVida(cantidad, bloqueado: false);
         }
 
+        // Si este golpe bajó la vida a 0, morir INMEDIATAMENTE sin disparar triggerImpacto
         if (vidaActual <= 0f)
         {
             vidaActual = 0f;
             MorirJugador();
+            return;
+        }
+
+        if (!estaBloqueando && animator != null && TieneParametro(triggerImpacto, AnimatorControllerParameterType.Trigger))
+        {
+            animator.SetTrigger(triggerImpacto);
         }
     }
 
@@ -492,24 +522,54 @@ public class PlayerInputs : MonoBehaviour
             float sobrante = cantidad - absorbido;
             vidaActual -= sobrante;
 
-            if (!bloqueado) TocarSonidoCombate(sonidoDanoArmadura, duracionSonidoDano, 0f, 1f);
+            if (!bloqueado && vidaActual > 0f)
+                TocarSonidoCombate(sonidoDanoArmadura, duracionSonidoDano, 0f, 1f);
         }
         else
         {
             vidaActual -= cantidad;
-            if (!bloqueado) TocarSonidoCombate(sonidoRecibirDano, duracionSonidoDano, 0f, 0.9f);
+            if (!bloqueado && vidaActual > 0f)
+                TocarSonidoCombate(sonidoRecibirDano, duracionSonidoDano, 0f, 0.9f);
         }
     }
 
-    void MorirJugador()
+    public void MorirJugador()
     {
+        if (estaMuerto) return;
         estaMuerto = true;
+        vidaActual = 0f;
+        cambiandoAntorcha = false;
+        estaBloqueando = false;
+        estaAtacando = false;
+
         CortarPasosAhora();
         EncenderLuzYFuego(false);
         DetenerLoopFuegoAntorcha();
         if (objetoAntorchaMano != null) objetoAntorchaMano.SetActive(false);
         StopAllCoroutines();
-        SetTriggerSeguro(triggerMuerte);
+
+        if (controller != null) controller.enabled = false;
+
+        if (animator != null)
+        {
+            // Limpiar cualquier trigger o bool pendiente para que no regrese a Idle
+            if (TieneParametro(triggerImpacto, AnimatorControllerParameterType.Trigger))
+                animator.ResetTrigger(triggerImpacto);
+            if (TieneParametro(triggerAtacar, AnimatorControllerParameterType.Trigger))
+                animator.ResetTrigger(triggerAtacar);
+            if (TieneParametro(triggerSaltar, AnimatorControllerParameterType.Trigger))
+                animator.ResetTrigger(triggerSaltar);
+
+            SetBoolSeguro(boolBloqueando, false);
+            SetBoolSeguro(boolMuerto, true);
+            SetTriggerSeguro(triggerMuerte);
+
+            // Fuerza la entrada al estado de muerte incluso si estaba en medio de una transición de golpe
+            if (!string.IsNullOrEmpty(nombreEstadoMuerte) && animator.HasState(0, Animator.StringToHash(nombreEstadoMuerte)))
+            {
+                animator.CrossFadeInFixedTime(nombreEstadoMuerte, 0.1f, 0);
+            }
+        }
     }
 
     void SetFloatSeguro(string nombre, float valor)

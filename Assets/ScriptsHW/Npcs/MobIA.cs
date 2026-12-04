@@ -28,8 +28,10 @@ public class MobIA : MonoBehaviour
     public AudioClip sonidoMorir;
 
     [Header("Recorte Exacto de Duración (Segundos)")]
-    [Tooltip("Tiempo máximo que suena el rugido antes de cortarse (0 = entero)")]
-    public float duracionSonidoRugir = 0.85f;
+    [Tooltip("Segundos que el mob permanece 100% inmóvil rugiendo antes de perseguir")]
+    public float duracionRugido = 1.8f;
+    [Tooltip("Tiempo máximo que suena el rugido antes de cortarse (0 = clip completo)")]
+    public float duracionSonidoRugir = 0f;
     [Tooltip("Tiempo máximo que suena el salto antes de cortarse (0 = entero)")]
     public float duracionSonidoSalto = 0.65f;
     [Tooltip("Tiempo máximo que suena el golpe recibido antes de cortarse (0 = entero)")]
@@ -49,14 +51,8 @@ public class MobIA : MonoBehaviour
     public float retardoImpacto = 0.4f;
     public float tiempoDesaparicion = 3.5f;
 
-    [Header("Estrategia, Flanqueo y Rugido")]
-    [Tooltip("Duración completa de la animación de rugido (el mob no caminará hasta que termine)")]
-    public float duracionAnimacionRugir = 1.6f;
-    [Tooltip("Nombre del estado de rugido en el Animator para esperar a que termine")]
-    public string nombreEstadoRugido = "Rugir";
-    [Tooltip("Distancia a la que rodean al jugador antes de cerrar para golpear")]
+    [Header("Estrategia: Flanqueo y Anti-Amontonamiento")]
     public float radioFlanqueo = 3.2f;
-    [Tooltip("Distancia mínima entre mobs para que no se amontonen en bola")]
     public float distanciaSeparacionMobs = 2.0f;
     public float fuerzaSeparacion = 3.0f;
 
@@ -68,8 +64,10 @@ public class MobIA : MonoBehaviour
 
     private CharacterController controller;
     private Coroutine corrutinaCorteCombate;
+    private Coroutine corrutinaRugido;
     private Vector3 puntoOrigen;
     private Vector3 destinoPatrulla;
+    private Vector3 posicionAncladaRugido;
     private float velocidadY;
     private float vidaActual;
     private float siguienteAtaque;
@@ -77,7 +75,6 @@ public class MobIA : MonoBehaviour
     private float temporizadorPatrulla;
     private bool enAlerta;
     private bool estaRugiendo;
-    private float finRugidoTimer;
     private bool ocupandoAccion;
     private bool estaMuerto;
 
@@ -113,12 +110,20 @@ public class MobIA : MonoBehaviour
         if (audioPasos == null && fuentes.Length > 0) audioPasos = fuentes[0];
         if (audioCombate == null && fuentes.Length > 1) audioCombate = fuentes[1];
 
+        // Asegurar que audioCombate sea un AudioSource distinto a audioPasos
+        if (audioCombate == null || audioCombate == audioPasos)
+        {
+            audioCombate = gameObject.AddComponent<AudioSource>();
+        }
+
         if (audioPasos != null)
         {
             audioPasos.Stop();
             audioPasos.playOnAwake = false;
             audioPasos.loop = true;
             audioPasos.spatialBlend = 1f;
+            audioPasos.minDistance = 2f;
+            audioPasos.maxDistance = 18f;
             audioPasos.clip = sonidoCaminar;
         }
 
@@ -128,9 +133,17 @@ public class MobIA : MonoBehaviour
             audioCombate.playOnAwake = false;
             audioCombate.loop = false;
             audioCombate.spatialBlend = 1f;
+            audioCombate.rolloffMode = AudioRolloffMode.Linear;
+            audioCombate.minDistance = 8f;
+            audioCombate.maxDistance = 35f;
         }
 
         if (animator == null) animator = GetComponentInChildren<Animator>();
+        if (animator != null)
+        {
+            animator.applyRootMotion = false;
+        }
+
         if (objetivoJugador == null)
         {
             if (GameSpawner.PlayerInstanciado != null)
@@ -167,6 +180,27 @@ public class MobIA : MonoBehaviour
         Vector3 posPlayerPlana = new Vector3(objetivoJugador.position.x, 0f, objetivoJugador.position.z);
         float distancia = Vector3.Distance(posMobPlana, posPlayerPlana);
 
+        // Si está rugiendo, mantener anclada su posición X/Z, solo rotar hacia el jugador y salir
+        if (estaRugiendo)
+        {
+            CortarPasosAhora();
+            Vector3 dirRugido = (posPlayerPlana - posMobPlana).normalized;
+            if (dirRugido.sqrMagnitude > 0.001f)
+            {
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dirRugido), Time.deltaTime * 10f);
+            }
+
+            controller.Move(Vector3.up * velocidadY * Time.deltaTime);
+            transform.position = new Vector3(posicionAncladaRugido.x, transform.position.y, posicionAncladaRugido.z);
+
+            if (animator != null)
+            {
+                animator.SetFloat(HashMoveX, 0f);
+                animator.SetFloat(HashMoveY, 0f);
+            }
+            return;
+        }
+
         float animX = 0f;
         float animY = 0f;
         Vector3 avanceHorizontal = Vector3.zero;
@@ -174,21 +208,15 @@ public class MobIA : MonoBehaviour
 
         if (distancia <= rangoDeteccion)
         {
-            // 1. Primer contacto: iniciar rugido y quedarse completamente quieto
             if (!enAlerta)
             {
                 enAlerta = true;
-                estaRugiendo = true;
-                ocupandoAccion = true;
-                finRugidoTimer = Time.time + duracionAnimacionRugir;
-
-                CortarPasosAhora();
-                if (animator != null) animator.SetTrigger(HashRugir);
-                TocarSonidoCombate(sonidoRugir, duracionSonidoRugir, 1f);
-                siguienteSalto = Time.time + duracionAnimacionRugir + 1.5f;
+                posicionAncladaRugido = transform.position;
+                if (corrutinaRugido != null) StopCoroutine(corrutinaRugido);
+                corrutinaRugido = StartCoroutine(SecuenciaRugir());
+                return;
             }
 
-            // Girar siempre suavemente hacia el jugador (incluso mientras ruge)
             Vector3 direccionAlJugador = (posPlayerPlana - posMobPlana).normalized;
             if (direccionAlJugador.sqrMagnitude > 0.001f)
             {
@@ -196,20 +224,12 @@ public class MobIA : MonoBehaviour
                 transform.rotation = Quaternion.Slerp(transform.rotation, rotObjetivo, Time.deltaTime * 10f);
             }
 
-            // 2. Mientras ruge: bloqueo total de movimiento hasta que termine la animación
-            if (SigueRugiendo())
-            {
-                avanceHorizontal = Vector3.zero;
-                animY = 0f;
-                estaCaminando = false;
-            }
-            else if (ocupandoAccion)
+            if (ocupandoAccion)
             {
                 animY = 0f;
             }
             else
             {
-                // 3. Estrategia de flanqueo + separación entre mobs
                 int rolTactico = ObtenerRolTactico(posPlayerPlana);
                 Vector3 puntoObjetivoTactico = CalcularDestinoFlanqueo(posPlayerPlana, rolTactico);
                 Vector3 separacion = CalcularVectorSeparacion(posMobPlana);
@@ -217,7 +237,6 @@ public class MobIA : MonoBehaviour
                 Vector3 vectorHaciaTactico = (puntoObjetivoTactico - posMobPlana);
                 float distATactico = vectorHaciaTactico.magnitude;
 
-                // Solo el atacante frontal (rol 0) o quienes ya rodearon por su flanco saltan/embisten
                 if (rolTactico <= 1 && distancia <= rangoSaltoEmbestida && distancia > rangoAtaque + 2.2f && Time.time >= siguienteSalto)
                 {
                     siguienteSalto = Time.time + 6.5f;
@@ -227,20 +246,17 @@ public class MobIA : MonoBehaviour
                 }
                 else if (distancia <= rangoAtaque)
                 {
-                    // En rango de golpe: mantener separación lateral leve y atacar
                     avanceHorizontal = separacion * 0.4f;
                     animY = 0f;
 
                     if (Time.time >= siguienteAtaque)
                     {
-                        // Pequeño desfase según el rol para que no peguen todos en el mismo frame
                         siguienteAtaque = Time.time + enfriamientoAtaque + (rolTactico * 0.25f);
                         StartCoroutine(EjecutarAtaque());
                     }
                 }
                 else
                 {
-                    // Avanzar hacia su flanco asignado sumando la repulsión para no encimarse
                     Vector3 dirMovimiento = (vectorHaciaTactico.normalized + separacion).normalized;
                     float factorVelocidad = (rolTactico > 0 && distATactico < 1.2f) ? 0.75f : 1f;
 
@@ -248,16 +264,14 @@ public class MobIA : MonoBehaviour
                     animY = factorVelocidad;
                     estaCaminando = true;
 
-                    // Si se desplaza lateralmente rodeando al jugador, reflejarlo en MoveX del BlendTree
                     Vector3 dirLocal = transform.InverseTransformDirection(dirMovimiento);
                     animX = Mathf.Clamp(dirLocal.x, -1f, 1f);
                 }
             }
         }
-        else
+        else if (!ocupandoAccion)
         {
             enAlerta = false;
-            estaRugiendo = false;
             temporizadorPatrulla -= Time.deltaTime;
 
             Vector3 dirDestino = destinoPatrulla - transform.position;
@@ -287,8 +301,7 @@ public class MobIA : MonoBehaviour
         controller.Move(movimientoTotal * Time.deltaTime);
         Vector3 despuesXZ = new Vector3(transform.position.x, 0f, transform.position.z);
 
-        // Solo aplica empuje manual de respaldo si NO está rugiendo ni ocupado en una acción
-        if (!estaRugiendo && !ocupandoAccion && avanceHorizontal.sqrMagnitude > 0.01f && Vector3.Distance(antesXZ, despuesXZ) < 0.0005f)
+        if (!ocupandoAccion && avanceHorizontal.sqrMagnitude > 0.01f && Vector3.Distance(antesXZ, despuesXZ) < 0.0005f)
         {
             transform.position += avanceHorizontal * Time.deltaTime;
         }
@@ -300,34 +313,33 @@ public class MobIA : MonoBehaviour
         }
     }
 
-    bool SigueRugiendo()
+    IEnumerator SecuenciaRugir()
     {
-        if (!estaRugiendo) return false;
+        estaRugiendo = true;
+        ocupandoAccion = true;
+        CortarPasosAhora();
 
-        bool estadoAnimatorActivo = false;
-        if (animator != null && !string.IsNullOrEmpty(nombreEstadoRugido))
+        if (animator != null)
         {
-            AnimatorStateInfo info = animator.GetCurrentAnimatorStateInfo(0);
-            if (info.IsName(nombreEstadoRugido) && info.normalizedTime < 0.95f)
-            {
-                estadoAnimatorActivo = true;
-            }
+            animator.SetFloat(HashMoveX, 0f);
+            animator.SetFloat(HashMoveY, 0f);
+            animator.SetTrigger(HashRugir);
         }
 
-        if (Time.time < finRugidoTimer || estadoAnimatorActivo)
+        if (sonidoRugir != null)
         {
-            return true;
+            TocarSonidoCombate(sonidoRugir, duracionSonidoRugir, 1f);
         }
 
+        yield return new WaitForSeconds(duracionRugido);
+
+        siguienteSalto = Time.time + 1.5f;
         estaRugiendo = false;
         ocupandoAccion = false;
-        return false;
     }
 
     int ObtenerRolTactico(Vector3 posPlayerPlana)
     {
-        // El mob más cercano al jugador toma el rol 0 (ataque frontal);
-        // los siguientes toman roles 1, 2, 3... para abrirse hacia los flancos y la espalda.
         int rol = 0;
         float miDistSqr = (new Vector3(transform.position.x, 0f, transform.position.z) - posPlayerPlana).sqrMagnitude;
 
@@ -346,7 +358,6 @@ public class MobIA : MonoBehaviour
 
     Vector3 CalcularDestinoFlanqueo(Vector3 posPlayerPlana, int rolTactico)
     {
-        // 0° = frente | +85° = flanco derecho | -85° = flanco izquierdo | ±145° = espalda
         float[] angulos = { 0f, 85f, -85f, 145f, -145f, 180f };
         float anguloAsignado = angulos[rolTactico % angulos.Length];
 
@@ -358,7 +369,6 @@ public class MobIA : MonoBehaviour
         Vector3 direccionFlanco = Quaternion.Euler(0f, anguloAsignado, 0f) * frenteJugador;
         Vector3 puntoFlancoExterior = posPlayerPlana + direccionFlanco * radioFlanqueo;
 
-        // Si es el atacante frontal (rol 0) o ya rodeó hasta su costado, cierra distancia para golpear
         float distAlFlanco = Vector3.Distance(new Vector3(transform.position.x, 0f, transform.position.z), puntoFlancoExterior);
         if (rolTactico == 0 || distAlFlanco < 1.25f)
         {
@@ -513,7 +523,6 @@ public class MobIA : MonoBehaviour
 
         vidaActual -= cantidad;
         enAlerta = true;
-        estaRugiendo = false;
         TocarSonidoCombate(sonidoRecibirGolpe, duracionSonidoGolpe, 1f);
 
         if (vidaActual <= 0f)
@@ -521,7 +530,7 @@ public class MobIA : MonoBehaviour
             vidaActual = 0f;
             Morir();
         }
-        else if (animator != null)
+        else if (animator != null && !estaRugiendo)
         {
             int hitAleatorio = Random.Range(0, 3);
             animator.SetInteger(HashTipoHit, hitAleatorio);
@@ -532,6 +541,7 @@ public class MobIA : MonoBehaviour
     void Morir()
     {
         estaMuerto = true;
+        estaRugiendo = false;
         mobsActivos.Remove(this);
         CortarPasosAhora();
         StopAllCoroutines();
